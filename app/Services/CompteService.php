@@ -35,4 +35,16 @@ class CompteService
 
        return $compte->solde_initial + $depotTotal - $retraitTotal - $virementTotal - $fraisTotal;
    }
+   
+ public function getAllComptes($queryParams = [])
+    {
+
+
+        return Compte::with(['transactions'])
+            ->search($queryParams['search'] ?? null)
+            ->sortAndOrder($queryParams['sort'] ?? null, $queryParams['order'] ?? null)
+            ->paginatePageAndLimit($queryParams['page'] ?? 1, $queryParams['limit'] ?? 10);
+            
+    }
+
 }
