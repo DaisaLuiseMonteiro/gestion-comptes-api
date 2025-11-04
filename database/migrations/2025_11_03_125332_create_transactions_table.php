@@ -36,7 +36,7 @@ public function up(): void
        Schema::dropIfExists('transactions');
    }
 
-
+   
 };
 
 
