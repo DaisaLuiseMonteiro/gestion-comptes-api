@@ -42,7 +42,7 @@ class Compte extends Model
     public function scopeFilterByType($query, $type)
     {
         if (!empty($type)) {
-            $query->where('type', $type);
+            $query->where('type_compte', $type);
         }
         return $query;
     }
