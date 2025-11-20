@@ -21,23 +21,7 @@ class Compte extends Model
     protected static function boot()
     {
         parent::boot();
-
-
-        // Generate UUID for primary key
-        static::creating(function ($model) {
-            if (empty($model->id)) {
-                $model->id = (string) Str::uuid();
-            }
-        });
-
-
-        static::creating(function ($model) {
-            if (empty($model->numero_compte)) {
-                // Exemple : CPT-2025-XXXXX
-                $model->numero_compte = 'CPT-' . date('Y') . '-' . strtoupper(Str::random(6));
-            }
-        });
-        static::addGlobalScope(new ActiveScope());
+      
     }
     public function scopeFilterByType($query, $type)
     {

@@ -3,8 +3,10 @@
 
 namespace App\Http\Controllers\Api\V1;
 
-
+use App\Dtos\ClientNotificationData;
+use App\Events\AccountCreated;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Compte\StoreCompteRequest;
 use App\Http\Resources\CompteResource;
 use App\Services\CompteService;
 use App\Traits\RestResponse;
@@ -55,120 +57,107 @@ class CompteController extends Controller{
 //        }
 //    }
 /**
-    * @OA\Get(
+    * @OA\Post(
     *     path="/api/v1/comptes",
-    *     operationId="getComptesList",
+    *     operationId="createCompte",
     *     tags={"Comptes"},
-    *     summary="Récupérer la liste des comptes",
-    *     description="Retourne une liste paginée des comptes bancaires avec possibilité de filtrage et tri",
-    *     @OA\Parameter(
-    *         name="page",
-    *         in="query",
-    *         description="Numéro de la page (défaut: 1)",
-    *         required=false,
-    *         @OA\Schema(type="integer", minimum=1, example=1)
-    *     ),
-    *     @OA\Parameter(
-    *         name="limit",
-    *         in="query",
-    *         description="Nombre d'éléments par page (défaut: 10, max: 100)",
-    *         required=false,
-    *         @OA\Schema(type="integer", minimum=1, maximum=100, example=10)
-    *     ),
-    *     @OA\Parameter(
-    *         name="search",
-    *         in="query",
-    *         description="Rechercher par titulaire ou numéro de compte",
-    *         required=false,
-    *         @OA\Schema(type="string", example="")
-    *     ),
-    *     @OA\Parameter(
-    *         name="type",
-    *         in="query",
-    *         description="Filtrer par type de compte",
-    *         required=false,
-    *         @OA\Schema(type="string", enum={"epargne", "cheque"}, example="epargne")
-    *     ),
-    *     @OA\Parameter(
-    *         name="sort",
-    *         in="query",
-    *         description="Champ de tri (défaut: created_at)",
-    *         required=false,
-    *         @OA\Schema(type="string", enum={"created_at", "titulaire", "solde", "statut"}, example="created_at")
-    *     ),
-    *     @OA\Parameter(
-    *         name="order",
-    *         in="query",
-    *         description="Ordre de tri (défaut: desc)",
-    *         required=false,
-    *         @OA\Schema(type="string", enum={"asc", "desc"}, example="desc")
-    *     ),
-    *     @OA\Response(
-    *         response=200,
-    *         description="Liste des comptes récupérée avec succès",
+    *     summary="Créer un nouveau compte bancaire",
+    *     description="Crée un nouveau compte bancaire avec ou sans client existant",
+    *     @OA\RequestBody(
+    *         required=true,
+    *         description="Données du compte et du client",
     *         @OA\JsonContent(
-    *             @OA\Property(property="success", type="boolean", example=true),
-    *             @OA\Property(property="message", type="string", example="Comptes récupérés avec succès."),
+    *             required={"typeCompte", "soldeInitial", "devise", "client"},
+    *             @OA\Property(property="typeCompte", type="string", enum={"epargne", "cheque"}, example="epargne", description="Type de compte bancaire"),
+    *             @OA\Property(property="soldeInitial", type="number", format="float", example=100000, description="Solde initial du compte"),
+    *             @OA\Property(property="devise", type="string", example="FCFA", description="Devise du compte (XOF, FCFA, EUR, USD)"),
     *             @OA\Property(
-    *                 property="data",
-    *                 type="array",
-    *                 @OA\Items(ref="#/components/schemas/Compte")
-    *             ),
-    *             @OA\Property(
-    *                 property="pagination",
+    *                 property="client",
     *                 type="object",
-    *                 @OA\Property(property="currentPage", type="integer", example=1),
-    *                 @OA\Property(property="totalPages", type="integer", example=5),
-    *                 @OA\Property(property="totalItems", type="integer", example=48),
-    *                 @OA\Property(property="itemsPerPage", type="integer", example=10),
-    *                 @OA\Property(property="hasNext", type="boolean", example=true),
-    *                 @OA\Property(property="hasPrevious", type="boolean", example=false)
-    *             ),
-    *             @OA\Property(
-    *                 property="links",
-    *                 type="object",
-    *                 @OA\Property(property="self", type="string", example="http://localhost:8000/api/v1/comptes?page=1&limit=10"),
-    *                 @OA\Property(property="next", type="string", example="http://localhost:8000/api/v1/comptes?page=2&limit=10"),
-    *                 @OA\Property(property="previous", type="string", nullable=true, example=null),
-    *                 @OA\Property(property="first", type="string", example="http://localhost:8000/api/v1/comptes?page=1&limit=10"),
-    *                 @OA\Property(property="last", type="string", example="http://localhost:8000/api/v1/comptes?page=5&limit=10")
+    *                 required={"titulaire", "email", "telephone"},
+    *                 description="Informations du client (nouveau ou existant)",
+    *                 @OA\Property(property="id", type="string", format="uuid", example=null, description="ID du client existant (null pour créer un nouveau client)"),
+    *                 @OA\Property(property="titulaire", type="string", example="John Doe", description="Nom complet du titulaire"),
+    *                 @OA\Property(property="nci", type="string", example="1234199900890", description="Numéro CNI (13 caractères)"),
+    *                 @OA\Property(property="email", type="string", format="email", example="john.doe@example.com", description="Adresse email du client"),
+    *                 @OA\Property(property="telephone", type="string", example="+221771234567", description="Numéro de téléphone (format international)"),
+    *                 @OA\Property(property="adresse", type="string", example="Dakar, Sénégal", description="Adresse du client")
     *             )
     *         )
     *     ),
     *     @OA\Response(
-    *         response=500,
-    *         description="Erreur interne du serveur",
+    *         response=201,
+    *         description="Compte créé avec succès",
+    *         @OA\JsonContent(
+    *             @OA\Property(property="success", type="boolean", example=true),
+    *             @OA\Property(property="message", type="string", example="Compte créé avec succès."),
+    *             @OA\Property(property="data", ref="#/components/schemas/Compte")
+    *         )
+    *     ),
+    *     @OA\Response(
+    *         response=400,
+    *         description="Données invalides",
     *         @OA\JsonContent(
     *             @OA\Property(property="success", type="boolean", example=false),
-    *             @OA\Property(property="message", type="string", example="An error occurred while fetching comptes.")
+    *             @OA\Property(property="message", type="string", example="Les données fournies sont invalides."),
+    *             @OA\Property(property="errors", type="object")
     *         )
-    *     )
+    *     ),
+    *     @OA\Response(response=500, description="Erreur interne du serveur")
     * )
     *
-    * Display a listing of the resource.
-    */
-   public function index(Request $request)
+    * Store a newly created resource in storage.
+    */ public function store(StoreCompteRequest $request)
    {
        try {
-           Log::info('Fetching all comptes with filters: ', $request->all());
-           $queryParams = $request->query();
+           Log::info('Creating a new compte with data: ', $request->all());
 
 
-           // Utilisation du service pour obtenir tous les comptes
-           $comptes = $this->compteService->getAllComptes($queryParams);
+           $compteData = $request->validated();
+
+
+           // Utilisation du service pour créer un nouveau compte (gestion client déléguée)
+           $result = $this->compteService->createCompte($compteData);
+
+
+           $compte = $result['compte'];
+           $client = $result['client'];
+           $isNewClient = $result['isNewClient'];
+           $password = $result['password'];
+           $code = $result['code'];
+
+
+           // Envoyer les notifications uniquement pour les nouveaux clients
+           if ($isNewClient && $password && $code) {
+               $clientNotificationData = ClientNotificationData::fromClientAndFormData(
+                   $client,
+                   $compteData['client'],
+                   $password,
+                   $code,
+                   $compte->numero_compte
+               );
+
+
+               // Déclencher l'événement de notification
+               event(new AccountCreated($clientNotificationData));
+           }
 
 
            return $this->successResponse(
-               CompteResource::collection($comptes),
-               'Comptes recupérés avec succès.',
-               $this->paginatedData($comptes),
-               $this->getLinksData($comptes)
+               new CompteResource($compte),
+               'Compte créé avec succès.',
+               null,
+               null,
+               Response::HTTP_CREATED
            );
        } catch (\Exception $e) {
-           Log::error('Error fetching comptes: ' . $e->getMessage());
+           Log::error('Error creating compte: ' . $e->getMessage());
 
 
-           return $this->errorResponse('An error occurred while fetching comptes.', Response::HTTP_INTERNAL_SERVER_ERROR);
+           return $this->errorResponse(
+               'Une erreur est survenue lors de la création du compte: ' . $e->getMessage(),
+               Response::HTTP_INTERNAL_SERVER_ERROR
+           );
        }
    }
 
@@ -176,13 +165,6 @@ class CompteController extends Controller{
 
 
 
-   /**
-    * Store a newly created resource in storage.
-    */
-   public function store(Request $request)
-   {
-       //
-   }
 
 
    /**
